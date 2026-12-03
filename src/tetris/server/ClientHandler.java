@@ -69,7 +69,7 @@ public class ClientHandler extends Thread {
 
         switch (type) {
             case "/JOIN" -> handleJoin(rest);
-            // 다음 주에 /BOARD 등을 여기에 추가한다.
+            case "/BOARD" -> handleBoard(rest);
             default -> GameServer.log("알 수 없는 메시지 (" + who() + "): " + line);
         }
     }
@@ -81,6 +81,19 @@ public class ClientHandler extends Thread {
         String reason = server.join(this, name);
         if (reason != null) {
             send("/JOIN_FAIL " + reason);
+        }
+    }
+
+    private void handleBoard(String body) {
+        try {
+            var message = tetris.common.BoardCodec.parse(body);
+            if (message.playerId() != playerId) {
+                GameServer.log("ID 불일치 무시: 실제=" + playerId + ", 수신=" + message.playerId());
+                return;
+            }
+            room.relayBoard(this, "/BOARD " + playerId + " " + message.score() + " " + message.cells());
+        } catch (IllegalArgumentException e) {
+            GameServer.log("잘못된 BOARD 무시 (" + who() + "): " + e.getMessage());
         }
     }
 

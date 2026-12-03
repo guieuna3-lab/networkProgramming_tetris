@@ -23,7 +23,8 @@ public class BoardView extends JPanel {
         Color.GREEN,
         Color.RED,
         Color.BLUE,
-        Color.ORANGE
+        Color.ORANGE,
+        Color.GRAY
     };
 
     public BoardView(Board board, int cellSize) {
