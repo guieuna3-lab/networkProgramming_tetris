@@ -5,6 +5,20 @@ import java.util.Arrays;
 
 public class Board {
 
+    public String encode() {
+        return tetris.common.BoardCodec.encode(cells);
+    }
+
+    public static int[][] decode(String text) {
+        return tetris.common.BoardCodec.decode(text);
+    }
+
+    public void reset() {
+        for (int[] row : cells) Arrays.fill(row, 0);
+        currentPiece = null;
+        score = 0;
+    }
+
     private static final int[] LINE_SCORES = {0, 100, 300, 500, 800};
     private static final int[] ROTATION_OFFSETS = {0, -1, 1};
 

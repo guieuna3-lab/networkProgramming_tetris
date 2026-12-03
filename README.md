@@ -3,9 +3,9 @@
 ## 1. 프로젝트 개요
 
 네트워크를 통해 두 명의 사용자가 테트리스 대전을 진행하는 프로그램입니다.
-하나의 서버에 두 클라이언트가 접속하여 대전하며, 줄을 제거하면 상대방을 공격할 수 있습니다.
+하나의 서버에서 두 명씩 방을 구성하며, 상대방 공격은 향후 구현할 기능입니다.
 
-> 현재는 초기 개발 환경만 구성된 상태입니다. 서버는 포트를 열고 접속 로그만 출력하며, 클라이언트는 빈 창에 서버 접속 가능 여부만 표시합니다.
+> 현재 12주차: 입장·2인 매칭과 게임 로직, 블록 고정 후 판·점수 동기화를 구현했습니다. 공격·실제 채팅·승패 처리는 아직 구현하지 않았습니다.
 
 ## 2. 사용 기술
 
@@ -27,7 +27,7 @@
 │   ├── client/   클라이언트 실행 및 서버 연결        (ClientMain)
 │   ├── server/   서버 실행 및 클라이언트 관리        (ServerMain)
 │   ├── game/     테트리스 게임 로직 (UI·소켓과 무관한 순수 로직)
-│   ├── ui/       Swing 기반 GUI                      (MainFrame)
+│   ├── ui/       Swing 기반 GUI                      (GameFrame)
 │   └── common/   서버·클라이언트 공용 코드, 프로토콜 (Protocol)
 ├── .vscode/      팀 공용 VS Code 설정 (소스 경로, 실행 구성, 추천 확장)
 ├── .github/      PR 템플릿, PR마다 컴파일을 확인하는 GitHub Actions
@@ -74,7 +74,7 @@ Git과 GitHub 사용법, 팀 협업 규칙은 [GITHUB_GUIDE.md](GITHUB_GUIDE.md)
 .\run-server.bat 6000         포트를 지정하여 실행
 
 .\run-client.bat              localhost:5000 에 접속
-.\run-client.bat 192.168.0.10 5000    다른 PC의 서버에 접속
+.\run-client.bat 192.168.0.10 5000 현빈    다른 PC의 서버에 접속
 ```
 
 VS Code 기본 터미널(PowerShell)에서는 앞의 `.\`를 반드시 붙여야 합니다. 탐색기에서 더블클릭해도 실행됩니다.
@@ -85,18 +85,40 @@ VS Code 기본 터미널(PowerShell)에서는 앞의 `.\`를 반드시 붙여야
 
 ```
 .\build.bat
-java -cp bin tetris.server.ServerMain
-java -cp bin tetris.client.ClientMain
+java -cp bin tetris.server.ServerMain 5000
+java -cp bin tetris.client.ClientMain localhost 5000 현빈
+java -cp bin tetris.client.ClientMain localhost 5000 수민
 ```
 
 `build.bat`은 `src` 아래의 모든 `.java` 파일을 `--release 17` 옵션으로 컴파일합니다.
 JDK 17보다 높은 버전을 쓰더라도 JDK 17에 없는 문법·API를 쓰면 컴파일 오류가 나므로, 팀원 간 JDK 버전이 달라도 안전합니다.
 
-## 6. 향후 구현할 주요 기능
+위의 서버와 각 클라이언트는 서로 다른 터미널에서 실행합니다. `ClientMain [host] [port] [nickname]`에서 닉네임을 생략하면 입력창이 나옵니다. 첫 사용자는 대기하며 두 번째 입장 후 게임이 시작됩니다. 중복 닉네임 등 입장 실패 시 사유를 표시하고 창을 닫습니다. 다른 닉네임으로 다시 실행하세요.
 
-1. Java Swing 기반 테트리스 GUI
-2. 서버-클라이언트 소켓 통신
-3. 2인 멀티플레이 대전
-4. 줄 제거에 따른 상대방 공격 시스템
-5. 간단한 실시간 채팅
-6. 게임 시작, 종료 및 승패 처리
+좌우 이동: ←/→, 회전: ↑, 한 칸 내리기: ↓, 즉시 고정: Space. 채팅 입력창에 포커스가 있으면 게임 키를 받지 않습니다. 채팅 UI는 아직 통신하지 않습니다.
+
+`ServerMain`은 실제 `GameServer`에 위임하므로 VS Code, 배치 파일, 직접 명령이 같은 서버를 실행합니다.
+
+## 6. 판 동기화와 검증
+
+메시지는 UTF-8 한 줄 `/BOARD <ID> <점수> <200자리게임판>`입니다. 위에서 아래, 왼쪽에서 오른쪽 순서이며 0~8만 허용합니다. 낙하 중 블록은 제외합니다. 고정·줄 제거·점수 계산 후 한 번 전송하고 다음 블록을 생성합니다. 서버는 연결에 배정한 ID와 일치하는 메시지만 같은 방 상대에게 중계합니다.
+
+```powershell
+.\build.bat
+java -cp bin tetris.test.BoardSyncTest
+java -cp bin tetris.test.Week12Test 5.1
+java -cp bin tetris.test.Week12Test 5.2
+```
+
+`BoardSyncTest`는 별도 서버 프로세스를 자동으로 띄우고 종료하며, 응답 큐·타임아웃·assertion으로 검증합니다. 서버 로그는 `logs/week12-server.log`입니다. 기존 `Week11Test`는 출력 시나리오이므로 종료코드만으로 전체 통과를 판정하지 않습니다.
+
+GUI 자동 검증은 별도 터미널에서 `java -cp bin tetris.server.ServerMain 5000`을 실행한 뒤 `java -cp bin tetris.test.BoardSyncGuiTest 5000`으로 실행합니다. 실제 창 두 개와 소켓을 사용하며 테스트용 판을 준비하여 Space 액션과 Swing Timer 고정을 검사합니다. 직접 키를 누르는 수동 검증과는 구분합니다.
+
+구현 범위, 실제 검증 결과, 캡처 절차와 팀원 전달 사항은 [12주차 작업 기록](docs/week12_server_notes.md)을 참고하세요.
+
+## 7. 향후 구현할 주요 기능
+
+1. 줄 제거에 따른 상대방 공격 시스템
+2. 실제 채팅 송수신
+3. GAMEOVER, RESULT, OPP_LEFT, REMATCH
+4. 승패 기록

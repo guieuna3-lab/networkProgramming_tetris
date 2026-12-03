@@ -32,10 +32,100 @@ public class GameFrame extends JFrame {
     private final Random random = new Random();
 
     private final Timer timer;
+    private tetris.client.GameClient client;
+    private int playerId;
+    private boolean started;
+    private boolean disposed;
+
+    public void connect(String host, int port, String name) {
+        client = new tetris.client.GameClient(
+            line -> SwingUtilities.invokeLater(() -> receive(line)),
+            reason -> SwingUtilities.invokeLater(() -> {
+                if (disposed) return;
+                started = false;
+                timer.stop();
+                statusLabel.setText(reason);
+            }));
+        Thread connector = new Thread(() -> {
+            try {
+                client.connect(host, port);
+                client.send("/JOIN " + name);
+            } catch (java.io.IOException | IllegalArgumentException e) {
+                client.close();
+                SwingUtilities.invokeLater(() -> {
+                    if (!disposed) statusLabel.setText("연결 실패: " + e.getMessage());
+                });
+            }
+        }, "tetris-connect");
+        connector.setDaemon(true);
+        connector.start();
+    }
+
+    private void receive(String line) {
+        if (disposed) return;
+        String[] parts = line.split(" ", 2);
+        String body = parts.length == 2 ? parts[1] : "";
+        try {
+            switch (parts[0]) {
+                case "/JOIN_OK" -> {
+                    playerId = tetris.common.BoardCodec.number(body);
+                    statusLabel.setText("상대를 기다리는 중 (ID " + playerId + ")");
+                }
+                case "/START" -> {
+                    if (playerId == 0) return;
+                    timer.stop();
+                    myBoard.reset();
+                    opponentBoard.reset();
+                    opponentScoreLabel.setText("점수: 0");
+                    started = true;
+                    statusLabel.setText("게임 중 - 상대: " + body);
+                    spawnNextPiece();
+                    if (myBoard.getCurrentPiece() != null) timer.start();
+                    myView.repaint();
+                    opponentView.repaint();
+                    myView.requestFocusInWindow();
+                }
+                case "/BOARD" -> {
+                    if (!started) return;
+                    var message = tetris.common.BoardCodec.parse(body);
+                    if (message.playerId() == playerId) return;
+                    int[][] cells = Board.decode(message.cells());
+                    for (int r = 0; r < 20; r++)
+                        System.arraycopy(cells[r], 0, opponentBoard.getCells()[r], 0, 10);
+                    opponentScoreLabel.setText("점수: " + message.score());
+                    opponentView.repaint();
+                }
+                case "/JOIN_FAIL" -> {
+                    statusLabel.setText("입장 실패: " + body);
+                    JOptionPane.showMessageDialog(this, "입장 실패: " + body);
+                    dispose();
+                }
+                case "/ERROR" -> statusLabel.setText(body);
+                default -> { }
+            }
+        } catch (IllegalArgumentException e) {
+            statusLabel.setText("잘못된 서버 메시지: " + e.getMessage());
+        }
+    }
+
+    @Override public void dispose() {
+        disposed = true;
+        timer.stop();
+        if (client != null) client.close();
+        super.dispose();
+    }
+
+    // lockPiece/hardDrop already clear lines and update the score.
+    private void afterLock() {
+        if (client != null && started && playerId > 0)
+            client.send("/BOARD " + playerId + " " + myBoard.getScore() + " " + myBoard.encode());
+        spawnNextPiece();
+        myView.repaint();
+    }
 
     public GameFrame() {
         setTitle("2인 대전 테트리스");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setLayout(new BorderLayout(10, 10));
 
         // 상단 상태 표시
@@ -88,7 +178,7 @@ public class GameFrame extends JFrame {
         timer = new Timer(500, e -> {
             if (!myBoard.move(0, 1)) {
                 myBoard.lockPiece();
-                spawnNextPiece();
+                afterLock();
             }
             myView.repaint();
         });
@@ -100,7 +190,7 @@ public class GameFrame extends JFrame {
         bindGameKey(KeyEvent.VK_DOWN, "moveDown", () -> myBoard.move(0, 1));
         bindGameKey(KeyEvent.VK_SPACE, "hardDrop", () -> {
             myBoard.hardDrop();
-            spawnNextPiece();
+            afterLock();
         });
 
         pack();
@@ -124,7 +214,7 @@ public class GameFrame extends JFrame {
         int type = random.nextInt(7) + 1;
         if (!myBoard.spawn(new Piece(type))) {
             timer.stop();
-            statusLabel.setText("게임 종료 (테스트)");
+            statusLabel.setText("블록 생성 불가 - 로컬 진행 종료");
         }
     }
 
