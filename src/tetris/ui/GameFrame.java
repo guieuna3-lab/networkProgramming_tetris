@@ -4,6 +4,8 @@ package tetris.ui;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.Random;
 
 import javax.swing.*;
@@ -29,7 +31,7 @@ public class GameFrame extends JFrame {
 
     private final Random random = new Random();
 
-    private Timer timer;
+    private final Timer timer;
 
     public GameFrame() {
         setTitle("2인 대전 테트리스");
@@ -85,9 +87,20 @@ public class GameFrame extends JFrame {
         // 블록 낙하 타이머
         timer = new Timer(500, e -> {
             if (!myBoard.move(0, 1)) {
-                timer.stop();
+                myBoard.lockPiece();
+                spawnNextPiece();
             }
             myView.repaint();
+        });
+
+        myView.setFocusable(true);
+        bindGameKey(KeyEvent.VK_LEFT, "moveLeft", () -> myBoard.move(-1, 0));
+        bindGameKey(KeyEvent.VK_RIGHT, "moveRight", () -> myBoard.move(1, 0));
+        bindGameKey(KeyEvent.VK_UP, "rotate", myBoard::rotate);
+        bindGameKey(KeyEvent.VK_DOWN, "moveDown", () -> myBoard.move(0, 1));
+        bindGameKey(KeyEvent.VK_SPACE, "hardDrop", () -> {
+            myBoard.hardDrop();
+            spawnNextPiece();
         });
 
         pack();
@@ -96,11 +109,37 @@ public class GameFrame extends JFrame {
 
     // 네트워크 연결 전, 혼자 화면을 확인하기 위한 실행
     public void startTest() {
-        int type = random.nextInt(7) + 1;
-        myBoard.spawn(new Piece(type));
-
         statusLabel.setText("게임 중 (테스트)");
+        spawnNextPiece();
         myView.repaint();
-        timer.start();
+        myView.requestFocusInWindow();
+        if (myBoard.getCurrentPiece() != null) {
+            timer.start();
+        }
+    }
+
+    private void spawnNextPiece() {
+        myScoreLabel.setText("점수: " + myBoard.getScore());
+
+        int type = random.nextInt(7) + 1;
+        if (!myBoard.spawn(new Piece(type))) {
+            timer.stop();
+            statusLabel.setText("게임 종료 (테스트)");
+        }
+    }
+
+    private void bindGameKey(int keyCode, String name, Runnable action) {
+        JRootPane rootPane = getRootPane();
+        rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+            .put(KeyStroke.getKeyStroke(keyCode, 0), name);
+        rootPane.getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                if (timer.isRunning() && !chatInput.isFocusOwner()) {
+                    action.run();
+                    myView.repaint();
+                }
+            }
+        });
     }
 }

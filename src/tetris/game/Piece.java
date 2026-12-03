@@ -25,6 +25,25 @@ public class Piece {
         this.shape = SHAPES[type - 1];
     }
 
+    Piece(int type, int[][] shape) {
+        this.type = type;
+        this.shape = shape;
+    }
+
+    // 행과 열을 바꾸고 기존 행 순서를 뒤집어 시계 방향으로 회전
+    public static int[][] rotateCW(int[][] s) {
+        int rows = s.length;
+        int cols = s[0].length;
+        int[][] rotated = new int[cols][rows];
+
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                rotated[c][rows - 1 - r] = s[r][c];
+            }
+        }
+        return rotated;
+    }
+
     public int getType() {
         return type;
     }
