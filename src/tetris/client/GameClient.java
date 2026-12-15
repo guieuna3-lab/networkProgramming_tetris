@@ -31,9 +31,9 @@ public final class GameClient implements AutoCloseable {
             try (BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = in.readLine()) != null) onMessage.accept(line);
-                disconnected("서버 연결 종료");
+                disconnected("서버가 연결을 닫았습니다");
             } catch (IOException e) {
-                disconnected("서버 연결 끊김: " + e.getMessage());
+                disconnected("수신 중단: " + e.getMessage());
             }
         }, "tetris-reader");
         reader.setDaemon(true);
@@ -56,15 +56,16 @@ public final class GameClient implements AutoCloseable {
     }
 
     private void disconnected(String reason) {
-        if (!closed.get()) {
-            close();
-            onDisconnect.accept(reason);
-        }
+        if (shutdown()) onDisconnect.accept(reason);
     }
 
-    @Override public void close() {
-        if (!closed.compareAndSet(false, true)) return;
+    @Override public void close() { shutdown(); }
+
+    // reader와 writer가 동시에 실패해도 종료 권한을 얻은 스레드만 알린다.
+    private boolean shutdown() {
+        if (!closed.compareAndSet(false, true)) return false;
         try { socket.close(); } catch (IOException ignored) { }
         writer.shutdownNow();
+        return true;
     }
 }

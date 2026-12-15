@@ -91,6 +91,7 @@ public class BoardSyncTest {
             a.expect("/BOARD " + bid + " 2147483647 " + cells);
             System.out.println("PASS malformed input recovery, reverse relay, max score, JOIN ordering and duplicate name");
             a.close();
+            b.expect("/OPP_LEFT alpha");
             try (Peer replacement = new Peer(port)) {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
                 while (true) {

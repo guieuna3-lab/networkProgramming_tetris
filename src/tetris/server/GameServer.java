@@ -102,21 +102,17 @@ public class GameServer {
 
     /**
      * 퇴장 처리. 연결이 끝난 클라이언트의 닉네임과 방 자리를 정리한다.
-     * (14주차 전까지 개발 편의용 최소 처리. 남은 사람에게 알리는 것은 14주차에 추가한다.)
      */
     public synchronized void leave(ClientHandler c) {
-        if (c.getPlayerName() == null) {
+        if (c.getRoom() == null) {
             return; // 입장한 적이 없으면 정리할 것이 없다.
         }
         names.remove(c.getPlayerName());
 
         GameRoom room = c.getRoom();
-        if (room != null) {
-            room.leave(c);
-            if (room.size() == 0) {
-                rooms.remove(room);
-            }
-        }
+        c.setRoom(null);
+        room.leave(c);
+        if (room.size() == 0) rooms.remove(room);
     }
 
     /** 빈자리(1명)가 있는 방을 찾고, 없으면 새 방을 만든다. join() 안에서만 호출한다. */
