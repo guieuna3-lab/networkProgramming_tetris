@@ -21,6 +21,7 @@ public class Board {
         score = 0;
         pendingGarbage = 0;
         toppedOut = false;
+        clearedRows = 0;
     }
 
     private static final int[] LINE_SCORES = {0, 100, 300, 500, 800};
@@ -36,6 +37,18 @@ public class Board {
     private int score;
     private int pendingGarbage;
     private boolean toppedOut;
+    // 비트 n은 이번 고정 직전 화면의 n번째 줄이다. 줄을 당긴 뒤에도 연출 위치를 보존한다.
+    private int clearedRows;
+
+    public int getClearedRows() { return clearedRows; }
+
+    public int landingY() {
+        int y = pieceY;
+        if (currentPiece != null) {
+            while (canPlace(currentPiece.getShape(), pieceX, y + 1)) y++;
+        }
+        return y;
+    }
 
     // 새로운 블록 생성
     public boolean spawn(Piece piece) {
@@ -43,6 +56,7 @@ public class Board {
         int[][] shape = piece.getShape();
         int newX = (cells[0].length - shape[0].length) / 2;
         if (!canPlace(shape, newX, 0)) {
+            currentPiece = null;
             return false;
         }
 
@@ -131,6 +145,7 @@ public class Board {
 
     public int clearLines() {
         int cleared = 0;
+        clearedRows = 0;
         for (int r = cells.length - 1; r >= 0; r--) {
             boolean full = true;
             for (int cell : cells[r]) {
@@ -143,6 +158,7 @@ public class Board {
                 continue;
             }
 
+            clearedRows |= 1 << (r - cleared);
             for (int row = r; row > 0; row--) {
                 System.arraycopy(cells[row - 1], 0, cells[row], 0, cells[row].length);
             }
@@ -194,9 +210,7 @@ public class Board {
     public int getPendingGarbage() { return pendingGarbage; }
 
     public int hardDrop() {
-        while (move(0, 1)) {
-            // 더 내려갈 수 있을 때까지 이동
-        }
+        pieceY = landingY();
         return lockPiece();
     }
 

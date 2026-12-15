@@ -30,3 +30,4 @@ jobs:
           java -cp bin tetris.test.BoardSyncTest
           java -cp bin tetris.test.AttackChatTest
           java -cp bin tetris.test.MatchTest
+          java -cp bin tetris.test.ArcadeTest

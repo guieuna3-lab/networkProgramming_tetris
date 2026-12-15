@@ -74,7 +74,7 @@ public class ClientHandler extends Thread {
         }
     }
 
-    private void closeSocket() {
+    void closeSocket() {
         try { socket.close(); } catch (IOException ignored) { }
     }
 

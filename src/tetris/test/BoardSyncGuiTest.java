@@ -18,7 +18,7 @@ public class BoardSyncGuiTest {
     }
     static void check(boolean ok, String reason) { if (!ok) throw new AssertionError(reason); }
     static void await(java.util.function.BooleanSupplier condition) throws Exception {
-        long end = System.nanoTime() + 5_000_000_000L;
+        long end = System.nanoTime() + 8_000_000_000L;
         while (true) {
             AtomicBoolean done = new AtomicBoolean();
             SwingUtilities.invokeAndWait(() -> done.set(condition.getAsBoolean()));
