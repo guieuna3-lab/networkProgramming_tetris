@@ -17,8 +17,10 @@ public class Board {
     public void reset() {
         for (int[] row : cells) Arrays.fill(row, 0);
         currentPiece = null;
+        pieceX = pieceY = 0;
         score = 0;
         pendingGarbage = 0;
+        toppedOut = false;
     }
 
     private static final int[] LINE_SCORES = {0, 100, 300, 500, 800};
@@ -33,9 +35,11 @@ public class Board {
     private int pieceY;
     private int score;
     private int pendingGarbage;
+    private boolean toppedOut;
 
     // 새로운 블록 생성
     public boolean spawn(Piece piece) {
+        if (toppedOut) return false;
         int[][] shape = piece.getShape();
         int newX = (cells[0].length - shape[0].length) / 2;
         if (!canPlace(shape, newX, 0)) {
@@ -160,21 +164,34 @@ public class Board {
     }
 
     public void applyGarbage(int n) {
-        int[] bottom = cells[cells.length - 1];
-        for (int line = 0; line < n; line++) {
-            for (int row = 0; row < cells.length - 1; row++) {
-                System.arraycopy(cells[row + 1], 0, cells[row], 0, bottom.length);
+        if (n <= 0) return;
+        // 20줄을 초과하면 첫 방해 줄도 밀려난다. 마지막 20줄만 그리되 패배를 기록한다.
+        if (n > cells.length) toppedOut = true;
+        int shift = Math.min(n, cells.length);
+        for (int r = 0; r < shift; r++) {
+            for (int value : cells[r]) {
+                if (value != 0) toppedOut = true;
             }
-            Arrays.fill(bottom, GARBAGE_CELL);
-            bottom[garbageRandom.nextInt(bottom.length)] = 0;
+        }
+        int[] bottom = cells[cells.length - 1];
+        for (int row = 0; row < cells.length - shift; row++) {
+            System.arraycopy(cells[row + shift], 0, cells[row], 0, bottom.length);
+        }
+        for (int row = cells.length - shift; row < cells.length; row++) {
+            Arrays.fill(cells[row], GARBAGE_CELL);
+            cells[row][garbageRandom.nextInt(bottom.length)] = 0;
         }
     }
 
     public void receiveAttack(int n) {
-        if (n > 0) {
-            pendingGarbage += n;
+        if (n > 0 && !toppedOut) {
+            // 높이+1은 적용 시 무조건 상단 초과를 뜻한다. 더해도 결과가 같으므로 오버플로를 막는다.
+            pendingGarbage = (int) Math.min(cells.length + 1, (long) pendingGarbage + n);
         }
     }
+
+    public boolean isToppedOut() { return toppedOut; }
+    public int getPendingGarbage() { return pendingGarbage; }
 
     public int hardDrop() {
         while (move(0, 1)) {

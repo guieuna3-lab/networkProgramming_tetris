@@ -48,8 +48,8 @@ public class GameRoom {
         return players.size() >= Protocol.MAX_PLAYERS;
     }
 
-    public synchronized void relayBoard(ClientHandler sender, String message) {
-        if (!started || players.size() != 2 || !players.contains(sender)) return;
+    public synchronized void relay(ClientHandler sender, String message, boolean chat) {
+        if ((!started && !chat) || players.size() != 2 || !players.contains(sender)) return;
         for (ClientHandler player : players) {
             if (player != sender) player.send(message);
         }

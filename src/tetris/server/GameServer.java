@@ -75,7 +75,8 @@ public class GameServer {
      * (예: 두 명이 동시에 같은 닉네임으로 들어오면 둘 다 "중복 아님"으로 통과할 수 있다.)
      */
     public synchronized String join(ClientHandler c, String name) {
-        if (name == null || name.isEmpty() || name.contains(" ")) {
+        if (name == null || name.isEmpty() || name.codePoints().anyMatch(ch ->
+                Character.isWhitespace(ch) || Character.isSpaceChar(ch) || Character.isISOControl(ch))) {
             return "닉네임형식오류";
         }
         if (names.contains(name)) {

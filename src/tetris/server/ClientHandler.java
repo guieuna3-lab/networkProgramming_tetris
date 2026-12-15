@@ -7,6 +7,7 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import tetris.common.Protocol;
 
 /**
  * 클라이언트 한 명을 전담하는 스레드.
@@ -70,7 +71,21 @@ public class ClientHandler extends Thread {
         switch (type) {
             case "/JOIN" -> handleJoin(rest);
             case "/BOARD" -> handleBoard(rest);
-            default -> GameServer.log("알 수 없는 메시지 (" + who() + "): " + line);
+            case "/ATTACK" -> {
+                try {
+                    var attack = Protocol.parseAttack(rest);
+                    if (attack.playerId() == playerId) room.relay(this, line, false);
+                } catch (IllegalArgumentException e) {
+                    GameServer.log("잘못된 ATTACK 무시 (" + who() + ")");
+                }
+            }
+            case "/CHAT" -> {
+                String[] fields = rest.split(" ", 2);
+                if (fields.length == 2 && playerName.equals(fields[0]) && !fields[1].isBlank()) {
+                    room.relay(this, Protocol.chatLine(playerName, fields[1]), true);
+                }
+            }
+            default -> GameServer.log("알 수 없는 메시지 (" + who() + "): " + type);
         }
     }
 
@@ -91,7 +106,7 @@ public class ClientHandler extends Thread {
                 GameServer.log("ID 불일치 무시: 실제=" + playerId + ", 수신=" + message.playerId());
                 return;
             }
-            room.relayBoard(this, "/BOARD " + playerId + " " + message.score() + " " + message.cells());
+            room.relay(this, "/BOARD " + playerId + " " + message.score() + " " + message.cells(), false);
         } catch (IllegalArgumentException e) {
             GameServer.log("잘못된 BOARD 무시 (" + who() + "): " + e.getMessage());
         }

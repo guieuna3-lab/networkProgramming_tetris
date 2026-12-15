@@ -37,7 +37,14 @@ public class BoardSyncGuiTest {
         check(board.spawn(new Piece(1)), "spawn I");
     }
     public static void main(String[] args) throws Exception {
-        int port = Integer.parseInt(args[0]);
+        if (args.length == 0) {
+            try (TestServer server = new TestServer("board-gui")) {
+                run(server.port);
+            }
+        } else run(Integer.parseInt(args[0]));
+    }
+
+    static void run(int port) throws Exception {
         GameFrame[] frames = new GameFrame[2];
         try {
             SwingUtilities.invokeAndWait(() -> {
