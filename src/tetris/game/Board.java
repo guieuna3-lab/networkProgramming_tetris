@@ -2,6 +2,7 @@
 package tetris.game;
 
 import java.util.Arrays;
+import java.util.Random;
 
 public class Board {
 
@@ -17,17 +18,21 @@ public class Board {
         for (int[] row : cells) Arrays.fill(row, 0);
         currentPiece = null;
         score = 0;
+        pendingGarbage = 0;
     }
 
     private static final int[] LINE_SCORES = {0, 100, 300, 500, 800};
     private static final int[] ROTATION_OFFSETS = {0, -1, 1};
+    private static final int GARBAGE_CELL = 8;
 
     private final int[][] cells = new int[20][10];
+    private final Random garbageRandom = new Random();
 
     private Piece currentPiece;
     private int pieceX;
     private int pieceY;
     private int score;
+    private int pendingGarbage;
 
     // 새로운 블록 생성
     public boolean spawn(Piece piece) {
@@ -115,6 +120,8 @@ public class Board {
         currentPiece = null;
         int cleared = clearLines();
         score += LINE_SCORES[Math.min(cleared, LINE_SCORES.length - 1)];
+        applyGarbage(pendingGarbage);
+        pendingGarbage = 0;
         return cleared;
     }
 
@@ -141,6 +148,32 @@ public class Board {
             r++;
         }
         return cleared;
+    }
+
+    public static int attackFor(int lines) {
+        return switch (lines) {
+            case 2 -> 1;
+            case 3 -> 2;
+            case 4 -> 4;
+            default -> 0;
+        };
+    }
+
+    public void applyGarbage(int n) {
+        int[] bottom = cells[cells.length - 1];
+        for (int line = 0; line < n; line++) {
+            for (int row = 0; row < cells.length - 1; row++) {
+                System.arraycopy(cells[row + 1], 0, cells[row], 0, bottom.length);
+            }
+            Arrays.fill(bottom, GARBAGE_CELL);
+            bottom[garbageRandom.nextInt(bottom.length)] = 0;
+        }
+    }
+
+    public void receiveAttack(int n) {
+        if (n > 0) {
+            pendingGarbage += n;
+        }
     }
 
     public int hardDrop() {

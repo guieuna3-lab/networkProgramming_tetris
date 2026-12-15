@@ -169,7 +169,17 @@ public class GameFrame extends JFrame {
         inputPanel.add(chatInput, BorderLayout.CENTER);
 
         JButton sendButton = new JButton("전송");
-        inputPanel.add(sendButton, BorderLayout.EAST);
+        JPanel chatButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        chatButtons.add(sendButton);
+        for (String emoticon : new String[] {"^^", "ㅠㅠ", "GG"}) {
+            JButton button = new JButton(emoticon);
+            button.setFocusable(false);
+            button.addActionListener(e -> chatInput.replaceSelection(emoticon));
+            chatButtons.add(button);
+        }
+        inputPanel.add(chatButtons, BorderLayout.EAST);
+        chatInput.addActionListener(e -> sendChat());
+        sendButton.addActionListener(e -> sendChat());
 
         chatPanel.add(inputPanel, BorderLayout.SOUTH);
         add(chatPanel, BorderLayout.SOUTH);
@@ -216,6 +226,18 @@ public class GameFrame extends JFrame {
             timer.stop();
             statusLabel.setText("블록 생성 불가 - 로컬 진행 종료");
         }
+    }
+
+    private void sendChat() {
+        String message = chatInput.getText().strip();
+        if (message.isEmpty()) {
+            return;
+        }
+
+        chatArea.append("나: " + message + "\n");
+        chatArea.setCaretPosition(chatArea.getDocument().getLength());
+        chatInput.setText("");
+        myView.requestFocusInWindow();
     }
 
     private void bindGameKey(int keyCode, String name, Runnable action) {
