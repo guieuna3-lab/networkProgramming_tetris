@@ -10,6 +10,9 @@ import java.util.Random;
 
 import javax.swing.*;
 
+import tetris.client.GameClient;
+import tetris.common.BoardCodec;
+import tetris.common.Protocol;
 import tetris.game.Board;
 import tetris.game.Piece;
 
@@ -32,19 +35,35 @@ public class GameFrame extends JFrame {
     private final Random random = new Random();
 
     private final Timer timer;
-    private tetris.client.GameClient client;
+    private GameClient client;
+    private final JButton sendButton = new JButton("전송");
+    private final JPanel chatButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+    private String nickname;
+    private Piece nextPiece;
+    private boolean local;
     private int playerId;
-    private boolean started;
+    private enum Phase { WAITING, PLAYING, AWAITING_RESULT, FINISHED, DISCONNECTED }
+    private Phase phase = Phase.WAITING;
+    private final JLabel recordLabel = new JLabel("0승 0패");
+    private final JButton rematchButton = new JButton("재대결");
+    private int wins;
+    private int losses;
+    private String opponent;
+    private String resultText;
     private boolean disposed;
 
     public void connect(String host, int port, String name) {
-        client = new tetris.client.GameClient(
+        if (client != null || local || disposed) return;
+        nickname = name;
+        setTitle("2인 대전 테트리스 · " + name);
+        statusLabel.setText("서버에 연결 중");
+        client = new GameClient(
             line -> SwingUtilities.invokeLater(() -> receive(line)),
             reason -> SwingUtilities.invokeLater(() -> {
                 if (disposed) return;
-                started = false;
-                timer.stop();
-                statusLabel.setText(reason);
+                playerId = 0;
+                setChatEnabled(false);
+                stop(Phase.DISCONNECTED, "서버 연결 종료 · " + reason);
             }));
         Thread connector = new Thread(() -> {
             try {
@@ -53,7 +72,7 @@ public class GameFrame extends JFrame {
             } catch (java.io.IOException | IllegalArgumentException e) {
                 client.close();
                 SwingUtilities.invokeLater(() -> {
-                    if (!disposed) statusLabel.setText("연결 실패: " + e.getMessage());
+                    if (!disposed) stop(Phase.DISCONNECTED, "연결 실패: " + e.getMessage());
                 });
             }
         }, "tetris-connect");
@@ -62,38 +81,61 @@ public class GameFrame extends JFrame {
     }
 
     private void receive(String line) {
-        if (disposed) return;
+        if (disposed || phase == Phase.DISCONNECTED) return;
         String[] parts = line.split(" ", 2);
         String body = parts.length == 2 ? parts[1] : "";
         try {
             switch (parts[0]) {
                 case "/JOIN_OK" -> {
-                    playerId = tetris.common.BoardCodec.number(body);
+                    playerId = BoardCodec.number(body);
+                    setChatEnabled(playerId > 0);
                     statusLabel.setText("상대를 기다리는 중 (ID " + playerId + ")");
                 }
                 case "/START" -> {
-                    if (playerId == 0) return;
-                    timer.stop();
-                    myBoard.reset();
-                    opponentBoard.reset();
-                    opponentScoreLabel.setText("점수: 0");
-                    started = true;
-                    statusLabel.setText("게임 중 - 상대: " + body);
-                    spawnNextPiece();
-                    if (myBoard.getCurrentPiece() != null) timer.start();
-                    myView.repaint();
-                    opponentView.repaint();
-                    myView.requestFocusInWindow();
+                    if (playerId == 0 || body.isBlank()
+                            || (phase != Phase.WAITING && phase != Phase.FINISHED)) return;
+                    opponent = body;
+                    startRound("게임 중 · " + nickname + " vs " + opponent);
+                }
+                case "/ATTACK" -> {
+                    if (phase != Phase.PLAYING) return;
+                    var attack = Protocol.parseAttack(body);
+                    if (attack.playerId() != playerId) myBoard.receiveAttack(attack.lines());
+                }
+                case "/CHAT" -> {
+                    String[] fields = body.split(" ", 2);
+                    if (playerId > 0 && fields.length == 2 && !fields[1].isBlank())
+                        appendChat(fields[0], fields[1]);
                 }
                 case "/BOARD" -> {
-                    if (!started) return;
-                    var message = tetris.common.BoardCodec.parse(body);
+                    if (phase != Phase.PLAYING) return;
+                    var message = BoardCodec.parse(body);
                     if (message.playerId() == playerId) return;
                     int[][] cells = Board.decode(message.cells());
                     for (int r = 0; r < 20; r++)
                         System.arraycopy(cells[r], 0, opponentBoard.getCells()[r], 0, 10);
                     opponentScoreLabel.setText("점수: " + message.score());
                     opponentView.repaint();
+                }
+                case "/RESULT" -> {
+                    if (phase != Phase.PLAYING && phase != Phase.AWAITING_RESULT) return;
+                    int winner = BoardCodec.number(body);
+                    if (winner < 1) return;
+                    if (winner == playerId) wins++;
+                    else losses++;
+                    resultText = (winner == playerId ? "승리!" : "패배") + " · " + nickname + " vs " + opponent;
+                    recordLabel.setText(wins + "승 " + losses + "패");
+                    stop(Phase.FINISHED, resultText);
+                    rematchButton.setEnabled(true);
+                }
+                case "/REMATCH" -> {
+                    if (phase == Phase.FINISHED && rematchButton.isEnabled() && body.equals(opponent))
+                        statusLabel.setText(resultText + " · " + body + "님이 재대결을 원합니다");
+                }
+                case "/OPP_LEFT" -> {
+                    if (!body.equals(opponent)) return;
+                    stop(Phase.WAITING, body + "님이 나갔습니다 · 새 상대 대기 중");
+                    opponent = null;
                 }
                 case "/JOIN_FAIL" -> {
                     statusLabel.setText("입장 실패: " + body);
@@ -110,15 +152,19 @@ public class GameFrame extends JFrame {
 
     @Override public void dispose() {
         disposed = true;
-        timer.stop();
+        stop(Phase.DISCONNECTED, "창 닫기");
         if (client != null) client.close();
         super.dispose();
     }
 
-    // lockPiece/hardDrop already clear lines and update the score.
-    private void afterLock() {
-        if (client != null && started && playerId > 0)
+    // 두 고정 경로 모두 이미 줄과 점수를 계산했다. 같은 큐에 공격부터 넣는다.
+    private void afterLock(int clearedLines) {
+        if (phase != Phase.PLAYING) return;
+        if (!local) {
+            int attack = Board.attackFor(clearedLines);
+            if (attack > 0) client.send("/ATTACK " + playerId + " " + attack);
             client.send("/BOARD " + playerId + " " + myBoard.getScore() + " " + myBoard.encode());
+        }
         spawnNextPiece();
         myView.repaint();
     }
@@ -129,7 +175,21 @@ public class GameFrame extends JFrame {
         setLayout(new BorderLayout(10, 10));
 
         // 상단 상태 표시
-        add(statusLabel, BorderLayout.NORTH);
+        ((JPanel) getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 10, 10, 10));
+        statusLabel.setFont(statusLabel.getFont().deriveFont(15f));
+        JPanel header = new JPanel(new BorderLayout(10, 0));
+        header.add(recordLabel, BorderLayout.WEST);
+        header.add(statusLabel, BorderLayout.CENTER);
+        header.add(rematchButton, BorderLayout.EAST);
+        rematchButton.setEnabled(false);
+        rematchButton.setFocusable(false);
+        rematchButton.addActionListener(e -> {
+            if (phase != Phase.FINISHED || !rematchButton.isEnabled()) return;
+            rematchButton.setEnabled(false);
+            client.send("/REMATCH");
+            statusLabel.setText(resultText + " · 상대 동의 대기 중");
+        });
+        add(header, BorderLayout.NORTH);
 
         // 내 게임판
         JPanel myPanel = new JPanel(new BorderLayout());
@@ -137,6 +197,11 @@ public class GameFrame extends JFrame {
         myPanel.add(myView, BorderLayout.CENTER);
 
         JPanel myInfo = new JPanel(new GridLayout(2, 1));
+        myInfo.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 0));
+        myInfo.setPreferredSize(new java.awt.Dimension(98, 140));
+        nextLabel.setHorizontalTextPosition(SwingConstants.CENTER);
+        nextLabel.setVerticalTextPosition(SwingConstants.TOP);
+        nextLabel.setIconTextGap(8);
         myInfo.add(nextLabel);
         myInfo.add(myScoreLabel);
         myPanel.add(myInfo, BorderLayout.EAST);
@@ -146,8 +211,9 @@ public class GameFrame extends JFrame {
         opponentPanel.add(new JLabel("상대 게임판", SwingConstants.CENTER), BorderLayout.NORTH);
         opponentPanel.add(opponentView, BorderLayout.CENTER);
 
-        JPanel opponentInfo = new JPanel(new GridLayout(2, 1));
-        opponentInfo.add(new JLabel("NEXT: -"));
+        JPanel opponentInfo = new JPanel(new GridLayout(1, 1));
+        opponentInfo.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 0));
+        opponentInfo.setPreferredSize(new java.awt.Dimension(98, 140));
         opponentInfo.add(opponentScoreLabel);
         opponentPanel.add(opponentInfo, BorderLayout.EAST);
 
@@ -163,32 +229,37 @@ public class GameFrame extends JFrame {
         JPanel chatPanel = new JPanel(new BorderLayout());
 
         chatArea.setEditable(false);
+        chatArea.setLineWrap(true);
+        chatArea.setWrapStyleWord(true);
         chatPanel.add(new JScrollPane(chatArea), BorderLayout.CENTER);
 
         JPanel inputPanel = new JPanel(new BorderLayout());
         inputPanel.add(chatInput, BorderLayout.CENTER);
 
-        JButton sendButton = new JButton("전송");
-        JPanel chatButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        sendButton.setFocusable(false);
         chatButtons.add(sendButton);
         for (String emoticon : new String[] {"^^", "ㅠㅠ", "GG"}) {
             JButton button = new JButton(emoticon);
             button.setFocusable(false);
-            button.addActionListener(e -> chatInput.replaceSelection(emoticon));
+            button.addActionListener(e -> {
+                chatInput.replaceSelection(emoticon);
+                chatInput.requestFocusInWindow();
+            });
             chatButtons.add(button);
         }
         inputPanel.add(chatButtons, BorderLayout.EAST);
         chatInput.addActionListener(e -> sendChat());
         sendButton.addActionListener(e -> sendChat());
 
+        setChatEnabled(false);
         chatPanel.add(inputPanel, BorderLayout.SOUTH);
         add(chatPanel, BorderLayout.SOUTH);
 
         // 블록 낙하 타이머
         timer = new Timer(500, e -> {
+            if (phase != Phase.PLAYING) return;
             if (!myBoard.move(0, 1)) {
-                myBoard.lockPiece();
-                afterLock();
+                afterLock(myBoard.lockPiece());
             }
             myView.repaint();
         });
@@ -198,46 +269,79 @@ public class GameFrame extends JFrame {
         bindGameKey(KeyEvent.VK_RIGHT, "moveRight", () -> myBoard.move(1, 0));
         bindGameKey(KeyEvent.VK_UP, "rotate", myBoard::rotate);
         bindGameKey(KeyEvent.VK_DOWN, "moveDown", () -> myBoard.move(0, 1));
-        bindGameKey(KeyEvent.VK_SPACE, "hardDrop", () -> {
-            myBoard.hardDrop();
-            afterLock();
-        });
+        bindGameKey(KeyEvent.VK_SPACE, "hardDrop", () -> afterLock(myBoard.hardDrop()));
 
         pack();
+        setMinimumSize(getSize());
         setLocationRelativeTo(null);
     }
 
     // 네트워크 연결 전, 혼자 화면을 확인하기 위한 실행
     public void startTest() {
-        statusLabel.setText("게임 중 (테스트)");
+        if (client != null || disposed) return;
+        local = true;
+        setChatEnabled(true);
+        startRound("게임 중 (로컬 테스트)");
+    }
+
+    private void stop(Phase next, String status) {
+        phase = next;
+        timer.stop();
+        rematchButton.setEnabled(false);
+        statusLabel.setText(status);
+    }
+
+    private void startRound(String status) {
+        timer.stop();
+        myBoard.reset();
+        opponentBoard.reset();
+        opponentScoreLabel.setText("점수: 0");
+        phase = Phase.PLAYING;
+        rematchButton.setEnabled(false);
+        resultText = null;
+        statusLabel.setText(status);
+        nextPiece = new Piece(random.nextInt(7) + 1);
         spawnNextPiece();
+        if (phase == Phase.PLAYING) timer.start();
         myView.repaint();
+        opponentView.repaint();
         myView.requestFocusInWindow();
-        if (myBoard.getCurrentPiece() != null) {
-            timer.start();
-        }
     }
 
     private void spawnNextPiece() {
         myScoreLabel.setText("점수: " + myBoard.getScore());
-
-        int type = random.nextInt(7) + 1;
-        if (!myBoard.spawn(new Piece(type))) {
-            timer.stop();
-            statusLabel.setText("블록 생성 불가 - 로컬 진행 종료");
+        if (myBoard.isToppedOut() || !myBoard.spawn(nextPiece)) {
+            nextLabel.setText("NEXT: -");
+            nextLabel.setIcon(null);
+            if (local) stop(Phase.WAITING, "로컬 테스트 종료");
+            else {
+                stop(Phase.AWAITING_RESULT, "결과를 기다리는 중");
+                client.send("/GAMEOVER " + playerId);
+            }
+            return;
         }
+        nextPiece = new Piece(random.nextInt(7) + 1);
+        nextLabel.setIcon(BoardView.preview(nextPiece));
+        nextLabel.setText("NEXT: " + "IOTSZJL".charAt(nextPiece.getType() - 1));
+    }
+
+    private void setChatEnabled(boolean enabled) {
+        chatInput.setEnabled(enabled);
+        for (var button : chatButtons.getComponents()) button.setEnabled(enabled);
     }
 
     private void sendChat() {
-        String message = chatInput.getText().strip();
-        if (message.isEmpty()) {
-            return;
-        }
-
-        chatArea.append("나: " + message + "\n");
-        chatArea.setCaretPosition(chatArea.getDocument().getLength());
+        String message = chatInput.getText().replace('\r', ' ').replace('\n', ' ');
+        if (!chatInput.isEnabled() || message.isBlank()) return;
+        if (!local) client.send(Protocol.chatLine(nickname, message));
+        appendChat("나", message);
         chatInput.setText("");
         myView.requestFocusInWindow();
+    }
+
+    private void appendChat(String from, String message) {
+        chatArea.append(from + ": " + message + "\n");
+        chatArea.setCaretPosition(chatArea.getDocument().getLength());
     }
 
     private void bindGameKey(int keyCode, String name, Runnable action) {
@@ -247,7 +351,7 @@ public class GameFrame extends JFrame {
         rootPane.getActionMap().put(name, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent event) {
-                if (timer.isRunning() && !chatInput.isFocusOwner()) {
+                if (phase == Phase.PLAYING && timer.isRunning() && !chatInput.isFocusOwner()) {
                     action.run();
                     myView.repaint();
                 }

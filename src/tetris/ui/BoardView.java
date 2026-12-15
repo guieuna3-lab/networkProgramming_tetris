@@ -15,7 +15,7 @@ public class BoardView extends JPanel {
     private final Board board;
     private final int cellSize;
 
-    private final Color[] colors = {
+    private static final Color[] COLORS = {
         Color.BLACK,
         Color.CYAN,
         Color.YELLOW,
@@ -67,11 +67,32 @@ public class BoardView extends JPanel {
         }
     }
 
+    /** 다음 블록도 게임판과 같은 색과 초기 모양으로 표시한다. */
+    static javax.swing.Icon preview(Piece piece) {
+        int[][] shape = piece.getShape();
+        return new javax.swing.Icon() {
+            public int getIconWidth() { return shape[0].length * 14; }
+            public int getIconHeight() { return shape.length * 14; }
+            public void paintIcon(java.awt.Component c, Graphics g, int x, int y) {
+                for (int row = 0; row < shape.length; row++) {
+                    for (int col = 0; col < shape[row].length; col++) {
+                        if (shape[row][col] == 0) continue;
+                        int px = x + col * 14, py = y + row * 14;
+                        g.setColor(COLORS[piece.getType()]);
+                        g.fillRect(px, py, 14, 14);
+                        g.setColor(Color.DARK_GRAY);
+                        g.drawRect(px, py, 13, 13);
+                    }
+                }
+            }
+        };
+    }
+
     private void drawCell(Graphics g, int x, int y, int type) {
         int px = x * cellSize;
         int py = y * cellSize;
 
-        g.setColor(colors[type]);
+        g.setColor(COLORS[type]);
         g.fillRect(px, py, cellSize, cellSize);
 
         g.setColor(Color.DARK_GRAY);

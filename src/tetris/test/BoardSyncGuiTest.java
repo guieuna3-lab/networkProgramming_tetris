@@ -28,6 +28,9 @@ public class BoardSyncGuiTest {
         }
     }
     static Board board(GameFrame f, String name) { return (Board) field(f, name); }
+    static boolean playing(GameFrame f) {
+        return field(f, "phase").toString().equals("PLAYING") && timer(f).isRunning();
+    }
     static Timer timer(GameFrame f) { return (Timer) field(f, "timer"); }
     static void setupLine(Board board) {
         board.reset();
@@ -37,7 +40,14 @@ public class BoardSyncGuiTest {
         check(board.spawn(new Piece(1)), "spawn I");
     }
     public static void main(String[] args) throws Exception {
-        int port = Integer.parseInt(args[0]);
+        if (args.length == 0) {
+            try (TestServer server = new TestServer("board-gui")) {
+                run(server.port);
+            }
+        } else run(Integer.parseInt(args[0]));
+    }
+
+    static void run(int port) throws Exception {
         GameFrame[] frames = new GameFrame[2];
         try {
             SwingUtilities.invokeAndWait(() -> {
@@ -54,7 +64,7 @@ public class BoardSyncGuiTest {
                 frames[1].connect("127.0.0.1", port, "gui-beta");
             });
             GameFrame b = frames[1];
-            await(() -> (boolean) field(a, "started") && (boolean) field(b, "started"));
+            await(() -> playing(a) && playing(b));
             System.out.println("PASS GUI: first player waits, input disabled, second JOIN starts both frames");
             SwingUtilities.invokeAndWait(() -> {
                 timer(a).stop(); timer(b).stop();

@@ -3,6 +3,8 @@ bin/
 out/
 target/
 build/
+dist/
+artifacts/
 *.class
 *.jar
 

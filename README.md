@@ -3,9 +3,7 @@
 ## 1. 프로젝트 개요
 
 네트워크를 통해 두 명의 사용자가 테트리스 대전을 진행하는 프로그램입니다.
-하나의 서버에서 두 명씩 방을 구성하며, 상대방 공격은 향후 구현할 기능입니다.
-
-> 현재 12주차: 입장·2인 매칭과 게임 로직, 블록 고정 후 판·점수 동기화를 구현했습니다. 공격·실제 채팅·승패 처리는 아직 구현하지 않았습니다.
+두 명씩 같은 방에 들어가면 대전이 시작됩니다. NEXT에 다음 블록이 표시되고, 두 줄 이상 지우면 상대에게 방해 줄을 보냅니다. 채팅은 같은 방에만 전달됩니다. 경기 종료 후에는 누적 승패가 표시되고, 양쪽이 재대결을 누르면 같은 방에서 다시 시작합니다.
 
 ## 2. 사용 기술
 
@@ -30,7 +28,7 @@
 │   ├── ui/       Swing 기반 GUI                      (GameFrame)
 │   └── common/   서버·클라이언트 공용 코드, 프로토콜 (Protocol)
 ├── .vscode/      팀 공용 VS Code 설정 (소스 경로, 실행 구성, 추천 확장)
-├── .github/      PR 템플릿, PR마다 컴파일을 확인하는 GitHub Actions
+├── .github/      PR 템플릿, Java 17 빌드와 회귀 테스트를 실행하는 GitHub Actions
 ├── .gitattributes    줄바꿈 통일 규칙 (.bat은 CRLF, 나머지는 LF)
 ├── build.bat         src 아래 모든 .java 컴파일 (결과물: bin/)
 ├── run-server.bat    빌드 후 서버 실행
@@ -95,7 +93,7 @@ JDK 17보다 높은 버전을 쓰더라도 JDK 17에 없는 문법·API를 쓰�
 
 위의 서버와 각 클라이언트는 서로 다른 터미널에서 실행합니다. `ClientMain [host] [port] [nickname]`에서 닉네임을 생략하면 입력창이 나옵니다. 첫 사용자는 대기하며 두 번째 입장 후 게임이 시작됩니다. 중복 닉네임 등 입장 실패 시 사유를 표시하고 창을 닫습니다. 다른 닉네임으로 다시 실행하세요.
 
-좌우 이동: ←/→, 회전: ↑, 한 칸 내리기: ↓, 즉시 고정: Space. 채팅 입력창에 포커스가 있으면 게임 키를 받지 않습니다. 채팅 UI는 아직 통신하지 않습니다.
+좌우 이동: ←/→, 회전: ↑, 한 칸 내리기: ↓, 즉시 고정: Space. 채팅 입력창에 포커스가 있으면 게임 키를 받지 않습니다. 이모티콘으로 내용을 입력하고 Enter 또는 전송 버튼을 누르면 게임판으로 포커스가 돌아옵니다.
 
 `ServerMain`은 실제 `GameServer`에 위임하므로 VS Code, 배치 파일, 직접 명령이 같은 서버를 실행합니다.
 
@@ -114,11 +112,35 @@ java -cp bin tetris.test.Week12Test 5.2
 
 GUI 자동 검증은 별도 터미널에서 `java -cp bin tetris.server.ServerMain 5000`을 실행한 뒤 `java -cp bin tetris.test.BoardSyncGuiTest 5000`으로 실행합니다. 실제 창 두 개와 소켓을 사용하며 테스트용 판을 준비하여 Space 액션과 Swing Timer 고정을 검사합니다. 직접 키를 누르는 수동 검증과는 구분합니다.
 
-구현 범위, 실제 검증 결과, 캡처 절차와 팀원 전달 사항은 [12주차 작업 기록](docs/week12_server_notes.md)을 참고하세요.
+12주차 당시의 구현과 테스트 내역은 [12주차 작업 기록](docs/week12_server_notes.md)에 보존했습니다.
 
-## 7. 향후 구현할 주요 기능
+## 7. 공격과 채팅, 경기 종료와 재대결
 
-1. 줄 제거에 따른 상대방 공격 시스템
-2. 실제 채팅 송수신
-3. GAMEOVER, RESULT, OPP_LEFT, REMATCH
-4. 승패 기록
+한 번에 1·2·3·4줄을 없애면 각각 100·300·500·800점을 얻고 상대에게 0·1·2·4줄을 보냅니다. 받은 줄은 내 블록이 고정된 뒤 적용됩니다. 회색 줄마다 한 칸이 비어 있습니다. 보드 상단을 넘으면 진행을 멈춥니다.
+
+상단 초과 또는 다음 블록 생성 실패 시 타이머와 키 입력이 멈추고 서버의 판정을 기다립니다. 한 판에 처음 도착한 유효한 패배 신고로 승자가 정해집니다. 종료 후에도 채팅이 가능합니다. 한 사람만 재대결을 요청하면 상대방에게 알리고 두 사람이 모두 동의하면 판, 점수, 다음 블록과 대기 공격을 초기화합니다. 승패는 창을 닫기 전까지 유지됩니다.
+
+상대가 나가면 별도 승패 없이 새 상대를 기다립니다. 서버 연결이 끊겼다면 클라이언트를 다시 실행하세요. 자동 재접속과 전적 파일 저장은 지원하지 않습니다.
+
+### 추가 검증
+
+아래 테스트는 서버가 필요하면 임시 포트에서 직접 실행하고 종료합니다. 마지막 세 개는 창을 표시할 수 있는 환경에서 진행하세요. 로컬 화면만 보려면 `java -cp bin tetris.test.GameFrameTest`를 사용하세요.
+
+~~~powershell
+java -cp bin tetris.test.Week13Test
+java -cp bin tetris.test.AttackChatTest
+java -cp bin tetris.test.MatchTest
+java -cp bin tetris.test.BoardSyncGuiTest
+java -cp bin tetris.test.AttackGuiTest
+java -cp bin tetris.test.MatchGuiTest
+~~~
+
+## 8. 과제 자료
+
+- [주차별 완료 상태와 재현 명령](docs/final_completion.md)
+- [최종 메시지 규약](docs/protocol.md)
+- [13주차 보고서](docs/week13_report.md)와 [14·15주차 합본 및 통합 테스트](docs/week14_15_report.md)
+- [기존 보고서 교정표](docs/report_corrections.md)
+- [두 PC 접속과 시연 순서](docs/demo_guide.md)
+
+실행 로그, 테스트용 판을 설정한 두 창의 캡처와 로컬 시연 영상은 최종 제출 ZIP의 `artifacts/final/`에 있습니다. Git에는 재현에 필요한 코드와 문서를 보관합니다.

@@ -3,8 +3,6 @@ package tetris.test;
 import tetris.client.GameClient;
 import tetris.common.BoardCodec;
 import tetris.game.*;
-import java.net.*;
-import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -26,7 +24,10 @@ public class BoardSyncTest {
             String line = inbox.poll(3, TimeUnit.SECONDS);
             check(line != null, "response timeout"); return line;
         }
-        void expect(String text) throws Exception { check(text.equals(take()), "expected " + text); }
+        void expect(String text) throws Exception {
+            String actual = take();
+            check(text.equals(actual), "expected " + text + ", received " + actual);
+        }
         int join(String name) throws Exception {
             send("/JOIN " + name);
             String line = take();
@@ -58,27 +59,9 @@ public class BoardSyncTest {
     }
     public static void main(String[] args) throws Exception {
         codec();
-        int port;
-        try (ServerSocket reservation = new ServerSocket(0)) { port = reservation.getLocalPort(); }
-        Files.createDirectories(Path.of("logs"));
-        Process server = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-            "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
-            "-cp", System.getProperty("java.class.path"), "tetris.server.ServerMain", "" + port)
-            .redirectErrorStream(true).redirectOutput(Path.of("logs/week12-server.log").toFile()).start();
-        try {
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (true) {
-                try (Socket probe = new Socket("127.0.0.1", port)) { break; }
-                catch (java.io.IOException e) {
-                    if (System.nanoTime() > deadline) throw e;
-                    Thread.sleep(30);
-                }
-            }
-            network(port);
+        try (TestServer server = new TestServer("week12")) {
+            network(server.port);
             System.out.println("PASS all BOARD network assertions");
-        } finally {
-            server.destroy();
-            if (!server.waitFor(3, TimeUnit.SECONDS)) server.destroyForcibly();
         }
     }
     static void network(int port) throws Exception {
@@ -108,6 +91,7 @@ public class BoardSyncTest {
             a.expect("/BOARD " + bid + " 2147483647 " + cells);
             System.out.println("PASS malformed input recovery, reverse relay, max score, JOIN ordering and duplicate name");
             a.close();
+            b.expect("/OPP_LEFT alpha");
             try (Peer replacement = new Peer(port)) {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
                 while (true) {
