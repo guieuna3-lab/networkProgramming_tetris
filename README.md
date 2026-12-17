@@ -1,4 +1,31 @@
-# Network Programming Tetris
+# ORBIT DROP · 네트워크 블록 대전
+
+## 바로 실행
+
+압축을 풀고 JDK 17 이상이 설치된 Windows에서 **`play.bat`을 더블클릭**하세요. PowerShell에서는 프로젝트 폴더에서 `.\play.bat`을 실행합니다.
+
+- **혼자 할 때**는 닉네임을 확인하고 CPU 대전의 **보통** 또는 **빠르게**를 누르세요. 전용 서버와 CPU가 자동으로 시작됩니다.
+- **둘이 할 때**는 한 명이 **방 만들기**를 누릅니다. 다른 한 명은 방장의 IP와 같은 포트를 입력하고 **참가하기**를 누르세요. 같은 PC에서는 시작 화면 두 개와 서로 다른 닉네임을 사용합니다. 기본 주소는 `127.0.0.1`, 포트는 `5000`입니다.
+- 게임 창을 닫으면 메뉴로 돌아갑니다. 방장이 게임 창을 닫으면 그 방장이 연 서버도 함께 종료됩니다. 시작 화면까지 닫으면 프로그램이 종료됩니다.
+
+| 키 | 동작 |
+| --- | --- |
+| ← → / ↑ / ↓ | 좌우 이동 / 시계 방향 회전 / 한 칸 내리기 |
+| Space | 고스트가 가리키는 위치에 즉시 고정 |
+| C | 블록 보관 또는 교환. 다음 고정까지 한 번만 사용 |
+| G | 고스트 켜기와 끄기 |
+| Enter | 채팅 입력창으로 이동. 다시 누르면 전송하고 게임 조작으로 복귀 |
+
+왼쪽 YOU는 내 판, 오른쪽 RIVAL은 상대가 고정한 판입니다. 중앙에 HOLD, NEXT, 콤보와 받은 방해 줄 수가 표시됩니다. 상단의 BGM과 효과음 버튼은 각각 소리를 켜고 끕니다. 두 창을 함께 실행할 때는 한쪽의 소리를 끄면 또렷하게 들립니다.
+
+[시연과 녹화 방법](docs/demo_guide.md) · [게임 규칙과 검증 범위](docs/arcade.md)
+
+## Eclipse에서 실행하기
+
+1. Eclipse IDE for Java Developers에서 JDK 17 이상을 선택합니다. ZIP을 풀고 **File → Import → General → Existing Projects into Workspace**에서 `.project`가 든 `OrbitDrop` 폴더를 선택합니다. 소스는 `src`, 출력은 `bin`, 인코딩은 UTF-8입니다.
+2. **Project → Build Project**로 빌드합니다. 자동 빌드가 켜져 있으면 저장 시 빌드됩니다. JavaSE-17을 찾지 못하면 Preferences → Java → Installed JREs → Execution Environments에서 호환 JDK를 지정합니다.
+3. **Run → Run Configurations → Java Application**에서 공유 설정 **OrbitDrop 01 Server → OrbitDrop 02 Nova → OrbitDrop 03 Rio** 순서로 각각 실행합니다. 앞서 띄운 프로세스는 그대로 둡니다. 같은 PC의 TCP 5000을 사용합니다. 대전 메뉴만 열 때는 **OrbitDrop Arcade**를 사용합니다.
+4. 게임 창 두 개를 닫고 서버 콘솔의 Terminate를 누릅니다. 테스트 클래스는 정상 대전 실행에 필요하지 않습니다.
 
 ## 1. 프로젝트 개요
 
@@ -30,6 +57,7 @@
 ├── .vscode/      팀 공용 VS Code 설정 (소스 경로, 실행 구성, 추천 확장)
 ├── .github/      PR 템플릿, Java 17 빌드와 회귀 테스트를 실행하는 GitHub Actions
 ├── .gitattributes    줄바꿈 통일 규칙 (.bat은 CRLF, 나머지는 LF)
+├── play.bat          빌드 후 대전 메뉴 실행 (ArcadeMain)
 ├── build.bat         src 아래 모든 .java 컴파일 (결과물: bin/)
 ├── run-server.bat    빌드 후 서버 실행
 ├── run-client.bat    빌드 후 클라이언트 실행
@@ -46,7 +74,8 @@
    java -version
    javac -version
    ```
-2. **저장소 Clone**
+2. **소스 준비**
+   이 버전은 제출 ZIP을 압축 해제하여 사용합니다. 원격 저장소는 아래 명령으로 받을 수 있습니다.
    ```
    git clone https://github.com/guieuna3-lab/networkProgramming_tetris.git
    ```
@@ -59,7 +88,7 @@ Git과 GitHub 사용법, 팀 협업 규칙은 [GITHUB_GUIDE.md](GITHUB_GUIDE.md)
 
 ## 5. 서버 및 클라이언트 실행 방법
 
-서버를 먼저 실행한 뒤 클라이언트를 실행합니다. 기본 포트는 `5000`입니다.
+시작 화면을 쓸 때는 VS Code에서 **Orbit Drop**을 선택하고 F5를 누르거나 `play.bat`을 사용하세요. 서버를 독립 실행하려면 아래 방법으로 서버를 먼저 실행하고 클라이언트를 실행합니다. 기본 포트는 `5000`입니다.
 
 ### 방법 A. VS Code
 
@@ -93,7 +122,7 @@ JDK 17보다 높은 버전을 쓰더라도 JDK 17에 없는 문법·API를 쓰�
 
 위의 서버와 각 클라이언트는 서로 다른 터미널에서 실행합니다. `ClientMain [host] [port] [nickname]`에서 닉네임을 생략하면 입력창이 나옵니다. 첫 사용자는 대기하며 두 번째 입장 후 게임이 시작됩니다. 중복 닉네임 등 입장 실패 시 사유를 표시하고 창을 닫습니다. 다른 닉네임으로 다시 실행하세요.
 
-좌우 이동: ←/→, 회전: ↑, 한 칸 내리기: ↓, 즉시 고정: Space. 채팅 입력창에 포커스가 있으면 게임 키를 받지 않습니다. 이모티콘으로 내용을 입력하고 Enter 또는 전송 버튼을 누르면 게임판으로 포커스가 돌아옵니다.
+좌우 이동: ←/→, 회전: ↑, 한 칸 내리기: ↓, 즉시 고정: Space. 채팅 입력창에 포커스가 있으면 게임 키를 받지 않습니다. 이모티콘으로 내용을 입력하고 Enter 또는 전송 버튼을 누르면 게임판으로 포커스가 돌아옵니다. ‘반가워요!’와 ‘한 판 더!’ 버튼은 입력 중인 내용을 유지하고 해당 문장을 즉시 전송합니다. 상대가 없을 때 입력한 문장은 상대 입장 후 직접 전송합니다.
 
 `ServerMain`은 실제 `GameServer`에 위임하므로 VS Code, 배치 파일, 직접 명령이 같은 서버를 실행합니다.
 
@@ -143,4 +172,4 @@ java -cp bin tetris.test.MatchGuiTest
 - [기존 보고서 교정표](docs/report_corrections.md)
 - [두 PC 접속과 시연 순서](docs/demo_guide.md)
 
-실행 로그, 테스트용 판을 설정한 두 창의 캡처와 로컬 시연 영상은 최종 제출 ZIP의 `artifacts/final/`에 있습니다. Git에는 재현에 필요한 코드와 문서를 보관합니다.
+개인 제출 ZIP에는 공통 보고서, 공통 영상, 본인 발표 영상과 소스 ZIP이 들어갑니다. 위 문서의 주차별 경로와 짧은 녹화 예시는 개발 기록입니다. 소스 ZIP에 과거 산출물과 빌드 결과는 포함하지 않습니다.

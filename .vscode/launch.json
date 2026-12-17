@@ -3,6 +3,12 @@
     "configurations": [
         {
             "type": "java",
+            "name": "Orbit Drop",
+            "request": "launch",
+            "mainClass": "tetris.ui.ArcadeMain"
+        },
+        {
+            "type": "java",
             "name": "Server",
             "request": "launch",
             "mainClass": "tetris.server.ServerMain"

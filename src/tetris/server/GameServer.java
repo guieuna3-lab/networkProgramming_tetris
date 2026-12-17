@@ -39,26 +39,43 @@ public class GameServer {
     private int nextRoomId = 1;
 
     public static void main(String[] args) {
-        int port = args.length > 0 ? Integer.parseInt(args[0]) : Protocol.DEFAULT_PORT;
-        new GameServer().start(port);
+        try {
+            int port = args.length > 0 ? Protocol.parsePort(args[0]) : Protocol.DEFAULT_PORT;
+            new GameServer().start(port);
+        } catch (IllegalArgumentException | java.io.UncheckedIOException e) {
+            System.err.println("서버 시작 또는 실행 실패: " + e.getMessage());
+            System.exit(1);
+        }
     }
 
     /** 포트를 열고 접속을 계속 받는다. 접속마다 전담 스레드를 만든다. */
     public void start(int port) {
         try (ServerSocket serverSocket = new ServerSocket(port)) {
-            log("서버 시작 (포트 " + port + ")");
-
-            while (true) {
-                // accept()는 누군가 접속할 때까지 여기서 멈춰 있다(블로킹).
-                Socket socket = serverSocket.accept();
-                log("클라이언트 접속: " + socket.getRemoteSocketAddress());
-
-                // 이 클라이언트의 메시지는 전담 스레드가 읽고,
-                // 메인 스레드는 곧바로 다음 접속을 받으러 돌아간다.
-                new ClientHandler(this, socket).start();
-            }
+            serve(serverSocket);
         } catch (IOException e) {
-            log("서버 오류: " + e.getMessage());
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private final Set<ClientHandler> connections = new HashSet<>();
+
+    /** 런처에서도 동일한 서버를 사용한다. 리스너를 닫으면 입장 전 소켓까지 정리한다. */
+    public void serve(ServerSocket listener) throws IOException {
+        log("서버 시작 (포트 " + listener.getLocalPort() + ")");
+        try {
+            while (!listener.isClosed()) {
+                Socket socket = listener.accept();
+                log("클라이언트 접속: " + socket.getRemoteSocketAddress());
+                ClientHandler client = new ClientHandler(this, socket);
+                synchronized (this) { connections.add(client); }
+                client.start();
+            }
+        } catch (IOException ex) {
+            if (!listener.isClosed()) throw ex;
+        } finally {
+            synchronized (this) {
+                for (ClientHandler client : connections) client.closeSocket();
+            }
         }
     }
 
@@ -104,6 +121,7 @@ public class GameServer {
      * 퇴장 처리. 연결이 끝난 클라이언트의 닉네임과 방 자리를 정리한다.
      */
     public synchronized void leave(ClientHandler c) {
+        connections.remove(c);
         if (c.getRoom() == null) {
             return; // 입장한 적이 없으면 정리할 것이 없다.
         }
