@@ -96,6 +96,12 @@ public final class ArcadeGuiTest {
             });
             await(() -> game(menu) != null && input(game(menu)).isEnabled());
             edt(() -> {
+                GameFrame host = game(menu);
+                input(host).setText("아직 대기 중");
+                input(host).postActionEvent();
+                check(chat(host).isEmpty() && input(host).getText().equals("아직 대기 중"),
+                        "waiting chat should not appear sent");
+                input(host).setText("");
                 guest = new ArcadeMain();
                 guest.setVisible(true);
                 set(guest,"player","LUNA");

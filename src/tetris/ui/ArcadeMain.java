@@ -117,10 +117,9 @@ public final class ArcadeMain extends JFrame {
         }
         final int number;
         try {
-            number = practice ? 0 : Integer.parseInt(port.getText().strip());
-            if (!practice && (number < 1 || number > 65535)) throw new NumberFormatException();
-        } catch (NumberFormatException ex) {
-            message.setText("포트는 1에서 65535 사이의 숫자로 입력하세요.");
+            number = practice ? 0 : Protocol.parsePort(port.getText());
+        } catch (IllegalArgumentException ex) {
+            message.setText(ex.getMessage());
             return;
         }
         message.setText("경기를 준비하고 있습니다.");

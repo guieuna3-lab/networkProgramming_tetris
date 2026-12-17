@@ -68,6 +68,16 @@ public class AttackGuiTest {
             peer.expect("/CHAT 현빈 ^^ㅠㅠGG");
             peer.quiet();
             System.out.println("PASS emoticons, send button, no empty chat");
+            SwingUtilities.invokeAndWait(() -> {
+                JTextField input = (JTextField) field(frame, "chatInput");
+                input.setText("작성 중");
+                JPanel buttons = (JPanel) field(frame, "chatButtons");
+                ((JButton) buttons.getComponent(5)).doClick(0);
+                check(input.getText().equals("작성 중"), "quick message lost draft");
+            });
+            peer.expect("/CHAT 현빈 한 판 더!");
+            peer.quiet();
+            System.out.println("PASS quick chat once, draft preserved");
         } finally {
             SwingUtilities.invokeAndWait(() -> { if (frames[0] != null) frames[0].dispose(); });
         }

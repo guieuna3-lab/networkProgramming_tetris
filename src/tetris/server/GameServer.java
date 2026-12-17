@@ -39,8 +39,13 @@ public class GameServer {
     private int nextRoomId = 1;
 
     public static void main(String[] args) {
-        int port = args.length > 0 ? Integer.parseInt(args[0]) : Protocol.DEFAULT_PORT;
-        new GameServer().start(port);
+        try {
+            int port = args.length > 0 ? Protocol.parsePort(args[0]) : Protocol.DEFAULT_PORT;
+            new GameServer().start(port);
+        } catch (IllegalArgumentException | java.io.UncheckedIOException e) {
+            System.err.println("서버 시작 또는 실행 실패: " + e.getMessage());
+            System.exit(1);
+        }
     }
 
     /** 포트를 열고 접속을 계속 받는다. 접속마다 전담 스레드를 만든다. */
@@ -48,7 +53,7 @@ public class GameServer {
         try (ServerSocket serverSocket = new ServerSocket(port)) {
             serve(serverSocket);
         } catch (IOException e) {
-            log("서버 오류: " + e.getMessage());
+            throw new java.io.UncheckedIOException(e);
         }
     }
 

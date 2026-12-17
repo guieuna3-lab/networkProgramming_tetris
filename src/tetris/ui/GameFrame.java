@@ -95,6 +95,7 @@ public class GameFrame extends JFrame {
             switch (parts[0]) {
                 case "/JOIN_OK" -> {
                     playerId = BoardCodec.number(body);
+                    arena.waiting(nickname);
                     setChatEnabled(playerId > 0);
                     statusLabel.setText("상대를 기다리는 중 (ID " + playerId + ")");
                 }
@@ -148,6 +149,9 @@ public class GameFrame extends JFrame {
                 case "/OPP_LEFT" -> {
                     if (!body.equals(opponent)) return;
                     stop(Phase.WAITING, body + "님이 나갔습니다 · 새 상대 대기 중");
+                    opponentBoard.reset();
+                    opponentScoreLabel.setText("점수: 0");
+                    arena.waiting(nickname);
                     opponent = null;
                 }
                 case "/JOIN_FAIL" -> {
@@ -312,6 +316,16 @@ public class GameFrame extends JFrame {
             chatButtons.add(button);
         }
         inputPanel.add(chatButtons, BorderLayout.EAST);
+        // 빠른 문장 전송은 입력 중인 초안을 덮어쓰지 않는다.
+        for (String phrase : new String[] {"반가워요!", "한 판 더!"}) {
+            JButton shortcut = new JButton(phrase);
+            Art.button(shortcut, GOLD);
+            shortcut.addActionListener(e -> {
+                postChat(phrase);
+                myView.requestFocusInWindow();
+            });
+            chatButtons.add(shortcut);
+        }
         chatInput.addActionListener(e -> sendChat());
         sendButton.addActionListener(e -> sendChat());
 
@@ -453,10 +467,18 @@ public class GameFrame extends JFrame {
             myView.requestFocusInWindow();
             return;
         }
+        if (postChat(message)) chatInput.setText("");
+        myView.requestFocusInWindow();
+    }
+
+    private boolean postChat(String message) {
+        if (!local && opponent == null) {
+            statusLabel.setText("상대가 입장한 뒤 채팅을 보낼 수 있습니다");
+            return false;
+        }
         if (!local) client.send(Protocol.chatLine(nickname, message));
         appendChat("나", message);
-        chatInput.setText("");
-        myView.requestFocusInWindow();
+        return true;
     }
 
     private void appendChat(String from, String message) {

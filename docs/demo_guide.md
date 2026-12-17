@@ -55,7 +55,7 @@ java -cp bin tetris.test.ArcadeDemo ffmpeg artifacts/orbit/recording
 
 ## 기존 주차별 과제의 로컬 자동 시연 자료
 
-제출본의 `artifacts/final/demo-local.mp4`는 localhost 서버에 접속한 두 Swing 창의 콘텐츠를 초당 8프레임으로 기록한 13초 영상이다. 1번 창은 현빈, 2번 창은 수민이다. 두 줄 제거 및 상단 초과 장면에는 테스트용 판을 설정했다. 실제 두 PC에서 촬영할 때는 위 확인표를 따른다.
+이전 개발 자료의 `artifacts/final/demo-local.mp4`는 localhost 서버에 접속한 두 Swing 창의 콘텐츠를 초당 8프레임으로 기록한 13초 영상이다. 1번 창은 현빈, 2번 창은 수민이다. 두 줄 제거 및 상단 초과 장면에는 테스트용 판을 설정했다. 실제 두 PC에서 촬영할 때는 위 확인표를 따른다.
 
 `java -cp bin tetris.test.MatchGuiTest artifacts/final/screens`는 실행 화면 PNG와 `bin/recording-*` 아래에 영상용 연속 PNG를 남긴다. 폴더 인자를 생략하면 녹화 없이 검사한다. 인코더가 있으면 출력된 폴더 경로로 바꿔 실행한다.
 

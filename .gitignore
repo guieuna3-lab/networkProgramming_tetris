@@ -24,9 +24,10 @@ hs_err_pid*
 # 다른 IDE
 .idea/
 *.iml
-.classpath
-.project
-.settings/
+.settings/*
+!.settings/org.eclipse.core.resources.prefs
+!.settings/org.eclipse.jdt.core.prefs
+/output/
 
 # OS
 Thumbs.db

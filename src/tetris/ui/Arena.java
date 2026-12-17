@@ -53,6 +53,14 @@ final class Arena extends JPanel {
         g.scale(s,s);
         return g;
     }
+    void waiting(String name) {
+        player = name;
+        opponent = "대기 중";
+        effects.clear();
+        mine.resetEffects();
+        rival.resetEffects();
+        banner("WAITING", DIM);
+    }
     void round(String name, String other) {
         player=name; opponent=other; round++;
         lines=combo=0;

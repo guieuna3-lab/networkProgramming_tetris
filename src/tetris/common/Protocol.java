@@ -14,6 +14,16 @@ public final class Protocol {
     /** 한 게임에 참여하는 플레이어 수 */
     public static final int MAX_PLAYERS = 2;
 
+    public static int parsePort(String text) {
+        try {
+            int port = Integer.parseInt(text.strip());
+            if (port >= 1 && port <= 65535) return port;
+        } catch (NumberFormatException ignored) {
+            // 숫자가 아닌 경우에도 같은 입력 안내를 표시한다.
+        }
+        throw new IllegalArgumentException("포트는 1에서 65535 사이의 숫자로 입력하세요.");
+    }
+
     public record Attack(int playerId, int lines) { }
 
     public static Attack parseAttack(String body) {
